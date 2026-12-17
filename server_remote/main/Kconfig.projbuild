@@ -1,0 +1,56 @@
+menu "RC remote hardware"
+    config RC_REMOTE_MOCK
+        bool "USB Serial/JTAG bench input"
+        default y
+
+    config RC_JOYSTICK_X
+        int "Joystick X GPIO (ADC1)"
+        range -1 48
+        default -1
+    config RC_JOYSTICK_Y
+        int "Joystick Y GPIO (ADC1)"
+        range -1 48
+        default -1
+    config RC_BUTTON_LEFT
+        int "Left button GPIO (active high)"
+        range -1 48
+        default -1
+    config RC_BUTTON_RIGHT
+        int "Right button GPIO (active high)"
+        range -1 48
+        default -1
+    config RC_BUTTON_STOP
+        int "Emergency-stop button GPIO (active high)"
+        range -1 48
+        default -1
+endmenu
+
+menu "Voice commands"
+    config RC_VOICE_ENGLISH
+        bool "Enable English WakeNet and MultiNet"
+        default y
+    config RC_VOICE_KWS
+        bool "Enable push-button voice recognition"
+        depends on !RC_VOICE_ENGLISH
+        default n
+    config RC_VOICE_BCLK
+        int "I2S BCLK GPIO"
+        depends on RC_VOICE_KWS || RC_VOICE_ENGLISH
+        range -1 48
+        default -1
+    config RC_VOICE_WS
+        int "I2S WS GPIO"
+        depends on RC_VOICE_KWS || RC_VOICE_ENGLISH
+        range -1 48
+        default -1
+    config RC_VOICE_SD
+        int "I2S mic data GPIO"
+        depends on RC_VOICE_KWS || RC_VOICE_ENGLISH
+        range -1 48
+        default -1
+    config RC_VOICE_BUTTON
+        int "Voice button GPIO (active high)"
+        depends on RC_VOICE_KWS
+        range -1 48
+        default -1
+endmenu

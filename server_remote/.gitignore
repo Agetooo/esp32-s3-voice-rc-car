@@ -1,0 +1,6 @@
+/build*/
+/sdkconfig
+/sdkconfig.old
+/dependencies.lock
+/main/voice_model.generated.h
+/managed_components/

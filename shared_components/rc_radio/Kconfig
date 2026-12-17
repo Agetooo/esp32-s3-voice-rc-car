@@ -1,0 +1,9 @@
+menu "RC radio"
+    config RC_PEER_MAC
+        string "Peer station MAC (aa:bb:cc:dd:ee:ff)"
+        default ""
+    config RC_WIFI_CHANNEL
+        int "ESP-NOW channel"
+        range 1 11
+        default 6
+endmenu

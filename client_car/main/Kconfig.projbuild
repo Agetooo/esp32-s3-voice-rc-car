@@ -1,0 +1,5 @@
+menu "RC car"
+    config RC_CAR_CONSOLE
+        bool "USB Serial/JTAG bench console"
+        default y
+endmenu

@@ -13,6 +13,8 @@ typedef struct {
     bool neutral_required;
     bool voice;
     bool blocked;
+    bool blocked_front;
+    bool blocked_rear;
     bool estop;
 } car_safety_t;
 
@@ -20,6 +22,7 @@ void car_safety_init(car_safety_t *car, uint32_t session);
 bool car_link_expired(const car_safety_t *car, uint64_t now);
 void car_new_session(car_safety_t *car, uint32_t session);
 void car_set_obstacle(car_safety_t *car, bool blocked);
+void car_set_obstacles(car_safety_t *car, bool front, bool rear);
 void car_emergency_stop(car_safety_t *car);
 bool car_reset_stop(car_safety_t *car);
 void car_tick(car_safety_t *car, uint64_t now);

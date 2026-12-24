@@ -4,6 +4,7 @@
 
 #include "car_safety.h"
 #include "car_audio.h"
+#include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_task_wdt.h"
@@ -19,6 +20,98 @@ static QueueHandle_t radio_inbox;
 enum { LOCAL_STOP = 1, LOCAL_RESET = 2, LOCAL_REBOOT = 4 };
 static atomic_uint local_actions;
 static const char *TAG = "rc_car";
+
+#if CONFIG_RC_IR_ENABLE
+typedef struct {
+    const char *name;
+    int gpio;
+    bool enabled;
+    bool blocked;
+    uint8_t hit_streak;
+    uint8_t clear_streak;
+} ir_channel_t;
+
+static ir_channel_t ir_front = {.name = "front", .gpio = CONFIG_RC_IR_FRONT_GPIO};
+static ir_channel_t ir_rear = {.name = "rear", .gpio = CONFIG_RC_IR_REAR_GPIO};
+
+static bool ir_gpio_usable(int pin)
+{
+    if (!GPIO_IS_VALID_GPIO(pin)) return false;
+#if CONFIG_IDF_TARGET_ESP32S3
+    if (pin == 0 || pin == 3 || pin == 19 || pin == 20 ||
+        (pin >= 26 && pin <= 37) ||
+        pin == 43 || pin == 44 || pin == 45 || pin == 46 || pin == 48 ||
+        (pin >= 4 && pin <= 10)) {
+        return false;
+    }
+#endif
+    return true;
+}
+
+static void ir_init_channel(ir_channel_t *ch)
+{
+    if (ch->gpio < 0) {
+        ESP_LOGI("rc_ir", "%s IR disabled", ch->name);
+        return;
+    }
+    if (!ir_gpio_usable(ch->gpio)) {
+        ESP_LOGE("rc_ir", "%s IR rejected unsafe GPIO%d", ch->name, ch->gpio);
+        return;
+    }
+    ESP_ERROR_CHECK(gpio_reset_pin((gpio_num_t)ch->gpio));
+    const gpio_config_t cfg = {
+        .pin_bit_mask = 1ULL << ch->gpio,
+        .mode = GPIO_MODE_INPUT,
+#if CONFIG_RC_IR_ACTIVE_LOW
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+#else
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE,
+#endif
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&cfg));
+    ch->enabled = true;
+    ESP_LOGI("rc_ir", "%s IR ready GPIO%d (active_%s, level=%d)",
+             ch->name, ch->gpio,
+#if CONFIG_RC_IR_ACTIVE_LOW
+             "low",
+#else
+             "high",
+#endif
+             gpio_get_level((gpio_num_t)ch->gpio));
+}
+
+static bool ir_sample(ir_channel_t *ch)
+{
+    if (!ch->enabled) return false;
+    int level = gpio_get_level((gpio_num_t)ch->gpio);
+#if CONFIG_RC_IR_ACTIVE_LOW
+    bool raw_hit = (level == 0);
+#else
+    bool raw_hit = (level != 0);
+#endif
+    bool prev = ch->blocked;
+    if (raw_hit) {
+        ch->clear_streak = 0;
+        if (ch->hit_streak < 3) ch->hit_streak++;
+        if (ch->hit_streak >= 3) ch->blocked = true;
+    } else {
+        ch->hit_streak = 0;
+        if (ch->clear_streak < 3) ch->clear_streak++;
+        if (ch->clear_streak >= 3) ch->blocked = false;
+    }
+    if (ch->blocked != prev) {
+        if (ch->blocked) {
+            ESP_LOGW("rc_ir", "[%s GPIO%d] OBSTACLE DETECTED (level=%d)", ch->name, ch->gpio, level);
+        } else {
+            ESP_LOGI("rc_ir", "[%s GPIO%d] OBSTACLE CLEARED (level=%d)", ch->name, ch->gpio, level);
+        }
+    }
+    return ch->blocked;
+}
+#endif
 
 static uint32_t new_session(uint32_t previous)
 {
@@ -38,10 +131,21 @@ static void car_console(const char *line)
     else if (!strcmp(line, "audio front")) car_audio_play(AUDIO_OBSTACLE_FRONT);
     else if (!strcmp(line, "audio rear")) car_audio_play(AUDIO_OBSTACLE_REAR);
     else if (!strcmp(line, "audio tone")) car_audio_play(AUDIO_TEST_TONE);
+#if CONFIG_RC_IR_ENABLE
+    else if (!strcmp(line, "ir") || !strcmp(line, "sensor")) {
+        ESP_LOGI(TAG, "IR front (GPIO%d): enabled=%u raw=%d blocked=%u",
+                 ir_front.gpio, ir_front.enabled ? 1u : 0u,
+                 ir_front.enabled ? gpio_get_level((gpio_num_t)ir_front.gpio) : -1,
+                 ir_front.blocked ? 1u : 0u);
+        ESP_LOGI(TAG, "IR rear  (GPIO%d): enabled=%u raw=%d blocked=%u",
+                 ir_rear.gpio, ir_rear.enabled ? 1u : 0u,
+                 ir_rear.enabled ? gpio_get_level((gpio_num_t)ir_rear.gpio) : -1,
+                 ir_rear.blocked ? 1u : 0u);
+    }
+#endif
     else ESP_LOGW(TAG, "Unknown car bench command");
 }
 #endif
-
 
 static void motor_output(uint8_t direction, uint8_t speed)
 {
@@ -56,6 +160,10 @@ static void car_task(void *arg)
     ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
     uint8_t previous_direction = CMD_STOP, previous_speed = 0;
     uint64_t next_status = 0;
+#if CONFIG_RC_IR_ENABLE
+    bool prev_front_blocked = false, prev_rear_blocked = false;
+    uint64_t next_front_audio = 0, next_rear_audio = 0;
+#endif
     TickType_t tick = xTaskGetTickCount();
     for (;;) {
         uint64_t now = rc_now_ms();
@@ -72,6 +180,22 @@ static void car_task(void *arg)
         else if ((actions & LOCAL_RESET) && car_reset_stop(&car)) {
             car_new_session(&car, new_session(car.session));
         }
+
+#if CONFIG_RC_IR_ENABLE
+        bool front_blocked = ir_sample(&ir_front);
+        bool rear_blocked = ir_sample(&ir_rear);
+        car_set_obstacles(&car, front_blocked, rear_blocked);
+        if (front_blocked && !prev_front_blocked && now >= next_front_audio) {
+            car_audio_play(AUDIO_OBSTACLE_FRONT);
+            next_front_audio = now + 3000;
+        }
+        if (rear_blocked && !prev_rear_blocked && now >= next_rear_audio) {
+            car_audio_play(AUDIO_OBSTACLE_REAR);
+            next_rear_audio = now + 3000;
+        }
+        prev_front_blocked = front_blocked;
+        prev_rear_blocked = rear_blocked;
+#endif
 
         for (unsigned i = 0; i < 8; ++i) {
             rc_frame_t frame;
@@ -127,6 +251,10 @@ void app_main(void)
     motor_output(CMD_STOP, 0);
     ESP_ERROR_CHECK(rc_radio_start(CONFIG_RC_PEER_MAC, CONFIG_RC_WIFI_CHANNEL, radio_inbox));
     esp_err_t audio_result = car_audio_init();
+#if CONFIG_RC_IR_ENABLE
+    ir_init_channel(&ir_front);
+    ir_init_channel(&ir_rear);
+#endif
     ESP_ERROR_CHECK(xTaskCreate(car_task, "car_safety", 4096, NULL, 8, NULL) == pdPASS
                     ? ESP_OK : ESP_ERR_NO_MEM);
     if (audio_result == ESP_OK) car_audio_play(AUDIO_READY);

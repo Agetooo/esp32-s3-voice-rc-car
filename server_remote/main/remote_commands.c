@@ -51,7 +51,8 @@ bool remote_voice(car_command_t command, bool *voice_mode, uint8_t *voice_speed,
         return false;
     } else if (rc_motion(command)) {
         frame->speed = *voice_speed;
-        frame->duration_ms = RC_VOICE_MS;
+        frame->duration_ms = (command == CMD_LEFT || command == CMD_RIGHT)
+            ? RC_VOICE_TURN_MS : RC_VOICE_MS;
     } else if (command == CMD_SPEED_UP || command == CMD_SPEED_DOWN) {
         int speed = *voice_speed + (command == CMD_SPEED_UP ? 16 : -16);
         *voice_speed = speed > UINT8_MAX ? UINT8_MAX : speed < 16 ? 16 : speed;

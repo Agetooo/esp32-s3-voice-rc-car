@@ -2,7 +2,7 @@
 #define REMOTE_COMMANDS_H
 #include "rc_protocol.h"
 
-enum { RC_VOICE_DEFAULT_SPEED = 204 };
+enum { RC_VOICE_DEFAULT_SPEED = 204, RC_VOICE_TURN_MS = 2000 };
 
 bool remote_parse(const char *line, car_command_t *command);
 bool remote_submit_voice(car_command_t command);

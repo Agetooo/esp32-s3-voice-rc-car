@@ -2,4 +2,25 @@ menu "RC car"
     config RC_CAR_CONSOLE
         bool "USB Serial/JTAG bench console"
         default y
+
+    config RC_IR_ENABLE
+        bool "Enable MH-IR01 infrared obstacle sensors"
+        default y
+
+    config RC_IR_FRONT_GPIO
+        int "Front IR sensor OUT GPIO (-1 to disable)"
+        depends on RC_IR_ENABLE
+        range -1 48
+        default 39
+
+    config RC_IR_REAR_GPIO
+        int "Rear IR sensor OUT GPIO (-1 to disable)"
+        depends on RC_IR_ENABLE
+        range -1 48
+        default 38
+
+    config RC_IR_ACTIVE_LOW
+        bool "IR sensor outputs LOW (0) on obstacle (MH-IR01 / LM393)"
+        depends on RC_IR_ENABLE
+        default y
 endmenu

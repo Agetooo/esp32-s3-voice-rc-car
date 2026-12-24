@@ -65,5 +65,36 @@ int main(void)
     car_set_obstacle(&car, false);
     assert(car_reset_stop(&car));
     assert(car.neutral_required && !car.speed);
+
+    // Directional ultrasonic safety: front blocks forward/turns, allows backward;
+    // rear blocks backward, allows forward.
+    frame = command(2, 4, CMD_STOP);
+    assert(car_receive(&car, &frame, 320, 320) && !car.neutral_required);
+    car_set_obstacles(&car, true, false);
+    assert(car.blocked && (car_status(&car).flags & RC_BLOCKED));
+    frame = command(2, 5, CMD_FORWARD);
+    frame.speed = 200;
+    frame.duration_ms = 300;
+    assert(car_receive(&car, &frame, 325, 325) && car.direction == CMD_STOP && !car.speed);
+    frame = command(2, 6, CMD_LEFT);
+    frame.speed = 200;
+    frame.duration_ms = 300;
+    assert(car_receive(&car, &frame, 330, 330) && car.direction == CMD_STOP && !car.speed);
+    frame = command(2, 7, CMD_BACKWARD);
+    frame.speed = 180;
+    frame.duration_ms = 300;
+    assert(car_receive(&car, &frame, 335, 335) && car.direction == CMD_BACKWARD && car.speed == 180);
+    car_set_obstacles(&car, false, true);
+    assert(car.direction == CMD_STOP && !car.speed);
+    frame = command(2, 8, CMD_BACKWARD);
+    frame.speed = 180;
+    frame.duration_ms = 300;
+    assert(car_receive(&car, &frame, 340, 340) && car.direction == CMD_STOP && !car.speed);
+    frame = command(2, 9, CMD_FORWARD);
+    frame.speed = 180;
+    frame.duration_ms = 300;
+    assert(car_receive(&car, &frame, 345, 345) && car.direction == CMD_FORWARD && car.speed == 180);
+    car_set_obstacles(&car, false, false);
+    assert(!car.blocked && !(car_status(&car).flags & RC_BLOCKED));
     return 0;
 }

@@ -6,19 +6,26 @@
 <header><div class="brand"><span class="logo">⌁</span> RC Monitor</div><span class="nav">Giám sát</span><span class="tag demo">● &nbsp; Dữ liệu mô phỏng</span></header>
 <main><section class="heading"><div><small>THIẾT BỊ / RC–01</small><h1>Giám sát xe</h1></div><div class="actions"><button id="restart">↺ &nbsp; Phát lại</button><button id="pause" class="primary">Tạm dừng</button></div></section>
 <div class="columns"><section class="card"><div class="bar"><h2>Sơ đồ xe</h2><span class="mono">RC–01 / ESP32-S3</span></div>
-<div class="diagram"><svg viewBox="0 0 500 340" role="img" aria-label="Sơ đồ nhìn từ trên xuống với ba vùng cảm biến mô phỏng">
+<div class="diagram"><svg viewBox="0 0 500 426" role="img" aria-labelledby="diagram-title frontLabel rearLabel movement">
+<title id="diagram-title">Sơ đồ xe với hai cảm biến MH-IR01 mô phỏng</title>
 <defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#d8dfe6"/></pattern><pattern id="tread" width="6" height="8" patternUnits="userSpaceOnUse"><rect width="6" height="8" fill="#303c46"/><path d="M0 2h6" stroke="#52616d" stroke-width="2"/></pattern><g id="wheel"><rect width="24" height="57" rx="7" fill="url(#tread)" stroke="#24313a" stroke-width="3"/></g></defs>
-<rect width="500" height="340" fill="url(#dots)"/>
-<g class="zones"><path id="front" d="M250 119 L204 42 Q250 23 296 42 Z"/><path id="left" d="M207 146 L109 128 Q115 84 149 62 Z"/><path id="right" d="M293 146 L351 62 Q385 84 391 128 Z"/></g>
-<g class="labels"><text x="250" y="23" id="frontLabel">Trước</text><text x="105" y="154">Trái</text><text x="395" y="154">Phải</text></g>
+<rect width="500" height="426" fill="url(#dots)"/>
+<g class="zones">
+  <path id="front" d="M250 119 L204 42 Q250 23 296 42 Z"/>
+  <path id="rear" d="M250 291 L204 360 Q250 379 296 360 Z"/>
+</g>
+<g class="labels">
+  <text x="250" y="23" id="frontLabel">Trước</text>
+  <text x="250" y="391" id="rearLabel">Sau</text>
+</g>
 <use href="#wheel" x="176" y="145"/><use href="#wheel" x="300" y="145"/><use href="#wheel" x="176" y="228"/><use href="#wheel" x="300" y="228"/>
 <path d="M213 114h74l17 24v136l-13 22h-82l-13-22V138z" fill="#d5dedf" stroke="#344851" stroke-width="3"/>
 <path d="M218 124h64l12 19v125l-10 16h-68l-10-16V143z" fill="#eef2ee" stroke="#9baead"/>
 <g fill="#76898b"><circle cx="214" cy="149" r="3"/><circle cx="286" cy="149" r="3"/><circle cx="214" cy="271" r="3"/><circle cx="286" cy="271" r="3"/></g>
-<g fill="#334851"><rect x="226" y="110" width="48" height="14" rx="4"/><rect x="197" y="124" width="26" height="13" rx="3" transform="rotate(-40 210 130)"/><rect x="277" y="124" width="26" height="13" rx="3" transform="rotate(40 290 130)"/></g>
+<g fill="#334851"><rect x="226" y="110" width="48" height="14" rx="4"/><rect x="226" y="286" width="48" height="14" rx="4"/></g>
 <rect x="219" y="159" width="62" height="52" rx="5" fill="#354953"/><rect x="231" y="167" width="38" height="19" rx="2" fill="#bdcacc"/><text x="250" y="201" class="chip">ESP32-S3</text>
 <path d="M231 212v14h13m26-14v14h-11" fill="none" stroke="#a38454" stroke-width="3"/><rect x="219" y="229" width="62" height="32" rx="4" fill="#846958"/><path d="M229 238h42m-42 7h42" stroke="#443d38" stroke-width="4"/>
-<text x="250" y="320" class="labels" id="movement"></text></svg></div>
+<text x="250" y="414" class="labels" id="movement"></text></svg></div>
 <div class="vehicle-event" id="vehicle-event" role="status"></div>
 <div class="foot"><span class="key">●</span> Thông thoáng <span class="red">●</span> Vật cản <span class="mono end">Góc nhìn từ trên</span></div></section>
 <section class="card chat"><div class="bar"><h2>Lệnh giọng nói</h2><span class="mono">INMP441</span></div><div class="listen"><b>◉</b><span id="listen"></span></div><div class="thread" id="chat" aria-live="polite"></div></section></div>

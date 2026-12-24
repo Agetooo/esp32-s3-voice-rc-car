@@ -2,18 +2,25 @@
 const get = id => document.getElementById(id);
 const remote = "Tay điều khiển";
 const car = "Xe";
+const turnStart = 17;
+const turnDurationSeconds = 2;
 // Every event in this preview is local. Times are relative to playback start.
 const events = [
   [0, car, "Xe sẵn sàng", "ready"],
   [1, remote, "Đã nghe “Hi ESP”", "wake"],
   [3, remote, "Đã nhận diện “Move forward”", "phrase", "Move forward"],
   [4, car, "Xe đã áp dụng lệnh · Tiến", "apply", "↑  ĐANG TIẾN"],
-  [8, car, "Phát hiện vật cản phía trước · Xe đã dừng", "obstacle"],
-  [12, car, "Vùng phía trước đã thông thoáng", "clear"],
+  [8, car, "Phát hiện vật cản phía trước · Xe đã dừng", "obstacle", "front"],
+  [12, car, "Vùng phía trước đã thông thoáng", "clear", "front"],
   [14, remote, "Đã nghe “Hi ESP”", "wake"],
   [16, remote, "Đã nhận diện “Turn left”", "phrase", "Turn left"],
-  [17, car, "Xe đã áp dụng lệnh · Rẽ trái", "apply", "↰  ĐANG RẼ TRÁI"],
-  [22, car, "Hết thời hạn lệnh · Xe đã dừng", "stop"]
+  [turnStart, car, `Xe đã áp dụng lệnh · Rẽ trái (${turnDurationSeconds} giây)`, "apply", "↰  ĐANG RẼ TRÁI"],
+  [turnStart + turnDurationSeconds, car, `Hết ${turnDurationSeconds} giây rẽ · Xe đã dừng`, "stop"],
+  [21, remote, "Đã nghe “Hi ESP”", "wake"],
+  [23, remote, "Đã nhận diện “Move backward”", "phrase", "Move backward"],
+  [24, car, "Xe đã áp dụng lệnh · Lùi", "apply", "↓  ĐANG LÙI"],
+  [26, car, "Phát hiện vật cản phía sau · Xe đã dừng", "obstacle", "rear"],
+  [30, car, "Vùng phía sau đã thông thoáng", "clear", "rear"]
 ];
 let elapsed, start, timer, history, entry;
 function element(tag, value, className) {
@@ -54,13 +61,16 @@ function dispatch([second, source, text, kind, value]) {
   if (kind === "clear" || kind === "ready") {
     showVehicleEvent(text);
   }
-  if (["obstacle", "clear", "ready"].includes(kind)) {
-    const blocked = kind === "obstacle";
-    get("front").classList.toggle("blocked", blocked);
-    get("frontLabel").textContent = blocked ? "Trước · Có vật cản" : "Trước · Thông thoáng";
+  if (kind === "obstacle" || kind === "clear") {
+    updateSensor(value, kind === "obstacle");
   }
   get("chat").scrollTop = get("chat").scrollHeight;
   renderLog();
+}
+function updateSensor(side, blocked) {
+  get(side).classList.toggle("blocked", blocked);
+  const label = side === "front" ? "Trước" : "Sau";
+  get(side + "Label").textContent = label + (blocked ? " · Có vật cản" : " · Thông thoáng");
 }
 function showVehicleEvent(text = "", warning = false) {
   const notice = get("vehicle-event");
@@ -87,6 +97,8 @@ function restart(offset = 0) {
   history = [];
   entry = null;
   get("chat").replaceChildren();
+  updateSensor("front", false);
+  updateSensor("rear", false);
   get("movement").textContent = "■  ĐÃ DỪNG";
   get("listen").textContent = "Đang chờ “Hi ESP”";
   get("pause").disabled = false;

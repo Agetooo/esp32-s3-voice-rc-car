@@ -10,7 +10,7 @@ Firmware tay điều khiển dùng ESP-SR 2.6.2, WakeNet9 và MultiNet7 tiếng 
 | turn right | Rẽ phải |
 | stop | Dừng |
 
-Mỗi lần đánh thức chỉ nhận tối đa một lệnh. Điểm tối thiểu là 0,15 cho cả năm lệnh. Mỗi lệnh tiến, lùi hoặc rẽ có thời hạn 5 giây. Tiến và lùi mặc định dùng 80% (204/255). Rẽ trái và phải giữ các cặp PWM gốc 100/255 và 255/80. STOP và mất liên lạc dừng xe sớm hơn. Cần đánh giá ngưỡng với mic và môi trường thật.
+Mỗi lần đánh thức chỉ nhận tối đa một lệnh. Điểm tối thiểu là 0,15 cho cả năm lệnh. Lệnh tiến và lùi có thời hạn 5 giây; lệnh rẽ trái và rẽ phải có thời hạn 2 giây. Tiến và lùi mặc định dùng 80% (204/255). Rẽ trái và phải giữ các cặp PWM gốc 100/255 và 255/80. STOP và mất liên lạc dừng xe sớm hơn. Cần đánh giá ngưỡng với mic và môi trường thật.
 
 ## Kết nối và build
 

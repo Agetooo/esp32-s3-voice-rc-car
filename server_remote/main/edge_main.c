@@ -28,6 +28,7 @@ typedef struct {
 typedef struct {
     rc_frame_t frame;
     uint64_t at_ms;
+    uint8_t buttons;
 } joystick_event_t;
 
 static QueueHandle_t status_inbox, voice_inbox, joystick_inbox, bench_inbox;
@@ -35,10 +36,16 @@ static atomic_uint ping_requests;
 static atomic_uint bench_speed = 120;
 static atomic_bool emergency;
 static atomic_bool disconnected;
+static atomic_uint audio_done_count;
 #if CONFIG_RC_REMOTE_MOCK
 static atomic_uint mock_axes = (50u << 8) | 50u;
 #endif
 static const char *TAG = "edge_remote";
+
+unsigned remote_audio_done_count(void)
+{
+    return atomic_load(&audio_done_count);
+}
 
 bool remote_submit_voice(car_command_t command)
 {
@@ -99,13 +106,24 @@ static void remote_console(const char *line)
 static void joystick_task(void *arg)
 {
     TickType_t tick = xTaskGetTickCount();
+#if CONFIG_RC_REMOTE_MOCK
+    uint8_t previous_read = 0, stable_buttons = 0;
+#endif
     for (;;) {
         remote_sample_t sample = {0};
+        uint8_t buttons = 0;
 #if CONFIG_RC_REMOTE_MOCK
         unsigned axes = atomic_load(&mock_axes);
         sample.x = axes >> 8;
         sample.y = axes & 0xff;
         bool valid = true;
+        uint8_t raw = board_buttons_read();
+        if (raw == previous_read && raw != stable_buttons) {
+            stable_buttons = raw;
+            ESP_LOGI(TAG, "Buttons input mask=0x%02x", stable_buttons);
+        }
+        previous_read = raw;
+        buttons = stable_buttons;
 #else
         bool valid = board_inputs_read(&sample);
 #endif
@@ -113,8 +131,17 @@ static void joystick_task(void *arg)
         if (valid) {
             joystick_event_t event = {
                 .frame = remote_joystick(sample.x, sample.y, sample.left, sample.right),
-                .at_ms = rc_now_ms()
+                .at_ms = rc_now_ms(),
+                .buttons = buttons
             };
+            if (buttons) {
+                event.frame = (rc_frame_t){.type = RC_COMMAND, .source = SOURCE_MANUAL};
+                if ((buttons & (buttons - 1)) == 0) {
+                    event.frame.command = CMD_FORWARD + __builtin_ctz((unsigned)buttons);
+                    event.frame.speed = RC_VOICE_DEFAULT_SPEED;
+                    event.frame.duration_ms = RC_LINK_MS;
+                }
+            }
             xQueueOverwrite(joystick_inbox, &event);
         }
         vTaskDelayUntil(&tick, pdMS_TO_TICKS(50));
@@ -138,6 +165,9 @@ static void remote_task(void *arg)
     uint64_t ping_at = 0, rtt_sum = 0, bench_until = 0;
     uint32_t ping_seq = 0;
     bool bench_link = false;
+    bool audio_pending = false;
+    uint32_t audio_sequence = 0;
+    uint8_t sent_buttons = 0;
     TickType_t tick = xTaskGetTickCount();
     for (;;) {
         uint64_t now = rc_now_ms();
@@ -150,6 +180,8 @@ static void remote_task(void *arg)
             xQueueReset(bench_inbox);
             bench_until = 0;
             bench_link = false;
+            audio_pending = false;
+            sent_buttons = 0;
         }
         for (unsigned i = 0; i < 8; ++i) {
             rc_rx_t event;
@@ -170,6 +202,12 @@ static void remote_task(void *arg)
             if (status.type == RC_COMMAND_ACK && status.session == session) {
                 ESP_LOGI(TAG, "ACK seq=%" PRIu32 " flags=0x%02x", status.sequence, status.flags);
             }
+            if (status.type == RC_AUDIO_DONE && status.session == session &&
+                audio_pending && status.sequence == audio_sequence) {
+                audio_pending = false;
+                atomic_fetch_add(&audio_done_count, 1);
+                ESP_LOGI(TAG, "Car finished listening audio seq=%" PRIu32, audio_sequence);
+            }
             if (status.type != RC_STATUS) continue;
             if (session != status.session) {
                 session = status.session;
@@ -177,7 +215,9 @@ static void remote_task(void *arg)
                 armed = false;
                 last_flags = UINT8_MAX;
                 bench_link = false;
+                audio_pending = false;
                 bench_until = 0;
+                sent_buttons = 0;
                 xQueueReset(bench_inbox);
                 xQueueReset(voice_inbox);
             }
@@ -227,6 +267,9 @@ static void remote_task(void *arg)
                 armed = false;
                 xQueueReset(voice_inbox);
             } else {
+                joystick_event_t input;
+                bool physical_active = xQueuePeek(joystick_inbox, &input, 0) == pdPASS &&
+                    rc_now_ms() - input.at_ms < 100 && input.buttons;
                 rc_frame_t bench;
                 if (xQueueReceive(bench_inbox, &bench, 0) == pdPASS) {
                     if (bench.command == CMD_STOP || (bench_link && armed)) {
@@ -239,9 +282,21 @@ static void remote_task(void *arg)
                 }
                 if (now >= next_sample) {
                     joystick_event_t joystick;
+                    bool button_control = physical_active || sent_buttons;
+                    uint8_t buttons = physical_active ? input.buttons : 0;
                     rc_frame_t periodic = {.type = RC_COMMAND, .source = SOURCE_SYSTEM,
                                            .command = CMD_HEARTBEAT};
-                    if (now < bench_until) {
+                    if (button_control) {
+                        if (!physical_active || armed) {
+                            periodic = physical_active ? input.frame :
+                                (rc_frame_t){.type = RC_COMMAND, .source = SOURCE_MANUAL};
+                            if (buttons != sent_buttons || periodic.command == CMD_STOP)
+                                periodic.flags = RC_WANT_ACK;
+                        }
+                        voice_mode = false;
+                        bench_until = 0;
+                        xQueueReset(voice_inbox);
+                    } else if (now < bench_until) {
                         /* Keep the link alive without replacing a timed console command. */
                     } else if (xQueuePeek(joystick_inbox, &joystick, 0) == pdPASS &&
                         rc_now_ms() - joystick.at_ms < 100) {
@@ -256,9 +311,15 @@ static void remote_task(void *arg)
                         armed = false;
                         periodic.command = CMD_STOP;
                     }
-                    if (send_command(periodic, session, &sequence) == ESP_OK &&
-                        periodic.source == SOURCE_MANUAL && periodic.command == CMD_STOP) {
-                        armed = true;
+                    if (send_command(periodic, session, &sequence) == ESP_OK) {
+                        if (button_control && periodic.source == SOURCE_MANUAL) {
+                            if (buttons != sent_buttons)
+                                ESP_LOGI(TAG, "Button command=%u speed=%u mask=0x%02x seq=%" PRIu32,
+                                         periodic.command, periodic.speed, buttons, sequence - 1);
+                            sent_buttons = buttons;
+                        }
+                        if (periodic.source == SOURCE_MANUAL && periodic.command == CMD_STOP)
+                            armed = true;
                     }
                     next_sample = now + 50;
                 }
@@ -266,10 +327,14 @@ static void remote_task(void *arg)
                 if (xQueueReceive(voice_inbox, &event, 0) == pdPASS &&
                     rc_now_ms() - event.at_ms < RC_LINK_MS) {
                     rc_frame_t frame;
-                    if (remote_voice(event.command, &voice_mode, &voice_speed, &frame) &&
+                    if ((!physical_active || event.command == CMD_STOP) &&
+                        remote_voice(event.command, &voice_mode, &voice_speed, &frame) &&
                         (armed || !rc_motion(frame.command))) {
                         if (send_command(frame, session, &sequence) != ESP_OK) {
                             ESP_LOGW(TAG, "Voice command not queued by ESP-NOW");
+                        } else if (frame.command == CMD_AUDIO_LISTENING) {
+                            audio_pending = true;
+                            audio_sequence = sequence - 1;
                         }
                     }
                 }
@@ -294,6 +359,9 @@ void app_main(void)
     ESP_ERROR_CHECK(status_inbox && voice_inbox && joystick_inbox && bench_inbox ? ESP_OK : ESP_ERR_NO_MEM);
 #if !CONFIG_RC_REMOTE_MOCK
     ESP_ERROR_CHECK(board_inputs_init());
+#else
+    ESP_ERROR_CHECK(board_buttons_init());
+    ESP_LOGI(TAG, "Buttons GPIO7/8/9/10 active low (forward/backward/left/right)");
 #endif
     ESP_ERROR_CHECK(rc_radio_start(CONFIG_RC_PEER_MAC, CONFIG_RC_WIFI_CHANNEL, status_inbox));
     // Use the ESP32-S3 Wi-Fi power table's 8 dBm setting on the handheld.

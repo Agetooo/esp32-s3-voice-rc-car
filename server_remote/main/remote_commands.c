@@ -39,6 +39,10 @@ rc_frame_t remote_joystick(unsigned x, unsigned y, bool left, bool right)
 bool remote_voice(car_command_t command, bool *voice_mode, uint8_t *voice_speed, rc_frame_t *frame)
 {
     *frame = (rc_frame_t){.type = RC_COMMAND, .source = SOURCE_VOICE, .command = command};
+    if (command == CMD_AUDIO_LISTENING) {
+        frame->source = SOURCE_SYSTEM;
+        return true;
+    }
     if (command == CMD_MANUAL_MODE || command == CMD_VOICE_MODE) {
         *voice_mode = command == CMD_VOICE_MODE;
     } else if (command == CMD_STOP) {

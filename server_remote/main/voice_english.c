@@ -21,6 +21,7 @@
 
 static const char *TAG = "voice_english";
 static const float command_score_threshold = 0.15f;
+enum { COMMAND_WINDOW_MS = 5000 };
 static const struct {
     const char *phrase;
     car_command_t command;
@@ -151,7 +152,7 @@ static void detect_task(void *arg)
     if (!wake || !english) goto fail;
 
     mn = esp_mn_handle_from_name(english);
-    if (!mn || !(model = mn->create(english, 3500))) goto fail;
+    if (!mn || !(model = mn->create(english, COMMAND_WINDOW_MS))) goto fail;
     if (esp_mn_commands_alloc(mn, model) != ESP_OK) goto fail;
     commands_ready = true;
     if (!add_commands()) goto fail;
@@ -198,6 +199,8 @@ static void detect_task(void *arg)
     ESP_LOGI(TAG, "Ready: say Hi ESP, then one command (score threshold %.2f)",
              command_score_threshold);
     uint64_t deadline = 0;
+    uint64_t audio_wait_until = 0, quiet_until = 0;
+    unsigned audio_done = 0;
     uint64_t next_fetch_report = 0;
     for (;;) {
         afe_fetch_result_t *frame = afe->fetch(audio);
@@ -214,13 +217,34 @@ static void detect_task(void *arg)
             continue;
         }
         uint64_t now = rc_now_ms();
+        if (audio_wait_until) {
+            if (remote_audio_done_count() != audio_done) {
+                audio_wait_until = 0;
+                quiet_until = now + 50;
+            } else if (now >= audio_wait_until) {
+                ESP_LOGW(TAG, "Listening audio confirmation timed out");
+                audio_wait_until = 0;
+            }
+            continue;
+        }
+        if (quiet_until) {
+            if (now >= quiet_until) {
+                quiet_until = 0;
+                voice_trace.frame = 0;
+                voice_trace.stage = TRACE_CLEAN;
+                mn->clean(model);
+                voice_trace.stage = TRACE_IDLE;
+                deadline = now + COMMAND_WINDOW_MS;
+                ESP_LOGI(TAG, "Listening audio finished; say command now");
+            }
+            continue;
+        }
         if (frame->wakeup_state == WAKENET_DETECTED) {
-            voice_trace.frame = 0;
-            voice_trace.stage = TRACE_CLEAN;
-            mn->clean(model);
-            voice_trace.stage = TRACE_IDLE;
-            deadline = now + 3500;
+            deadline = 0;
             ESP_LOGI(TAG, "WakeNet detected Hi ESP");
+            audio_done = remote_audio_done_count();
+            if (remote_submit_voice(CMD_AUDIO_LISTENING))
+                audio_wait_until = now + 7000;
             continue;
         }
         if (!deadline || now >= deadline) {

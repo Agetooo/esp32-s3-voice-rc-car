@@ -7,6 +7,37 @@
 static adc_oneshot_unit_handle_t adc;
 static adc_channel_t x_channel, y_channel;
 
+#if CONFIG_RC_REMOTE_MOCK
+static const int direction_pins[] = {7, 8, 9, 10};
+
+esp_err_t board_buttons_init(void)
+{
+    uint64_t mask = 0;
+    for (unsigned i = 0; i < sizeof(direction_pins) / sizeof(direction_pins[0]); ++i) {
+        int pin = direction_pins[i];
+#if CONFIG_RC_VOICE_ENGLISH || CONFIG_RC_VOICE_KWS
+        if (pin == CONFIG_RC_VOICE_BCLK || pin == CONFIG_RC_VOICE_WS ||
+            pin == CONFIG_RC_VOICE_SD) return ESP_ERR_INVALID_ARG;
+#endif
+        mask |= 1ULL << pin;
+    }
+    const gpio_config_t buttons = {
+        .pin_bit_mask = mask,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+    };
+    return gpio_config(&buttons);
+}
+
+uint8_t board_buttons_read(void)
+{
+    uint8_t pressed = 0;
+    for (unsigned i = 0; i < sizeof(direction_pins) / sizeof(direction_pins[0]); ++i)
+        if (!gpio_get_level(direction_pins[i])) pressed |= 1u << i;
+    return pressed;
+}
+#endif
+
 bool board_inputs_gpio_usable(int pin)
 {
     return GPIO_IS_VALID_GPIO(pin) && pin != 0 && pin != 3 && pin != 19 && pin != 20 &&

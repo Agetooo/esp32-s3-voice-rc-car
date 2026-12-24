@@ -8,7 +8,7 @@ bool rc_motion(uint8_t command)
 static bool valid(const rc_frame_t *f)
 {
     if (!f->session || f->steering) return false;
-    if (f->type == RC_PING || f->type == RC_PONG) {
+    if (f->type == RC_PING || f->type == RC_PONG || f->type == RC_AUDIO_DONE) {
         return f->source == SOURCE_SYSTEM && !f->command && !f->speed &&
             !f->duration_ms && !f->flags;
     }
@@ -16,7 +16,7 @@ static bool valid(const rc_frame_t *f)
         return f->source == SOURCE_SYSTEM && f->command == CMD_STOP &&
             !f->speed && !f->duration_ms && !(f->flags & ~31u);
     }
-    if (f->type != RC_COMMAND || f->command > CMD_HEARTBEAT ||
+    if (f->type != RC_COMMAND || f->command > CMD_AUDIO_LISTENING ||
         f->source > SOURCE_SYSTEM || (f->flags &&
         (f->flags != RC_WANT_ACK || f->source != SOURCE_MANUAL || f->command > CMD_RIGHT))) return false;
     if (rc_motion(f->command)) {
@@ -26,7 +26,8 @@ static bool valid(const rc_frame_t *f)
     }
     if (f->speed || f->duration_ms) return false;
     switch (f->command) {
-    case CMD_HEARTBEAT: return f->source == SOURCE_SYSTEM;
+    case CMD_HEARTBEAT:
+    case CMD_AUDIO_LISTENING: return f->source == SOURCE_SYSTEM;
     case CMD_SPEED_UP:
     case CMD_SPEED_DOWN: return f->source == SOURCE_VOICE;
     default: return true;

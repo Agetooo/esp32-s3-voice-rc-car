@@ -14,6 +14,7 @@
 #include "rc_radio.h"
 #include "remote_commands.h"
 #include "sdkconfig.h"
+#include "telemetry.h"
 #include "voice_kws.h"
 
 #if CONFIG_RC_VOICE_ENGLISH
@@ -152,7 +153,9 @@ static esp_err_t send_command(rc_frame_t frame, uint32_t session, uint32_t *sequ
 {
     frame.session = session;
     frame.sequence = (*sequence)++;
-    return rc_radio_send(&frame);
+    esp_err_t result = rc_radio_send(&frame);
+    if (result == ESP_OK) telemetry_command(&frame);
+    return result;
 }
 
 static void remote_task(void *arg)
@@ -173,6 +176,7 @@ static void remote_task(void *arg)
         uint64_t now = rc_now_ms();
         if (atomic_load(&disconnected) || (session && now - last_status >= RC_LINK_MS)) {
             if (session) ESP_LOGW(TAG, "No fresh car status");
+            telemetry_car_lost();
             session = 0;
             armed = false;
             voice_mode = false;
@@ -226,6 +230,7 @@ static void remote_task(void *arg)
                 ESP_LOGI(TAG, "session=%" PRIu32 " flags=0x%02x ack=%" PRIu32,
                          session, status.flags, status.sequence);
                 last_flags = status.flags;
+                telemetry_car_status(status.flags);
             }
             if (status.flags & RC_ESTOP) {
                 atomic_store(&emergency, false);
@@ -363,6 +368,7 @@ void app_main(void)
     ESP_ERROR_CHECK(board_buttons_init());
     ESP_LOGI(TAG, "Buttons GPIO7/8/9/10 active low (forward/backward/left/right)");
 #endif
+    telemetry_prepare();
     ESP_ERROR_CHECK(rc_radio_start(CONFIG_RC_PEER_MAC, CONFIG_RC_WIFI_CHANNEL, status_inbox));
     // Use the ESP32-S3 Wi-Fi power table's 8 dBm setting on the handheld.
     esp_err_t tx_power_result = esp_wifi_set_max_tx_power(34);
@@ -371,6 +377,7 @@ void app_main(void)
     } else {
         ESP_LOGW(TAG, "Could not cap Wi-Fi TX power: %s", esp_err_to_name(tx_power_result));
     }
+    telemetry_start();
     ESP_ERROR_CHECK(xTaskCreate(joystick_task, "joystick", 3072, NULL, 5, NULL) == pdPASS
                     ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(xTaskCreate(remote_task, "dispatcher", 4096, NULL, 6, NULL) == pdPASS

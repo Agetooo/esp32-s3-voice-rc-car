@@ -72,6 +72,11 @@ int main(void)
     assert(car_receive(&car, &frame, 320, 320) && !car.neutral_required);
     car_set_obstacles(&car, true, false);
     assert(car.blocked && (car_status(&car).flags & RC_BLOCKED));
+    assert((car_status(&car).flags & RC_BLOCKED_FRONT) && !(car_status(&car).flags & RC_BLOCKED_REAR));
+    rc_frame_t status = car_status(&car), received;
+    uint8_t status_bytes[RC_FRAME_SIZE];
+    assert(rc_encode(&status, status_bytes) &&
+           rc_decode(status_bytes, sizeof(status_bytes), &received) && received.flags == status.flags);
     frame = command(2, 5, CMD_FORWARD);
     frame.speed = 200;
     frame.duration_ms = 300;
@@ -85,6 +90,7 @@ int main(void)
     frame.duration_ms = 300;
     assert(car_receive(&car, &frame, 335, 335) && car.direction == CMD_BACKWARD && car.speed == 180);
     car_set_obstacles(&car, false, true);
+    assert((car_status(&car).flags & RC_BLOCKED_REAR) && !(car_status(&car).flags & RC_BLOCKED_FRONT));
     assert(car.direction == CMD_STOP && !car.speed);
     frame = command(2, 8, CMD_BACKWARD);
     frame.speed = 180;

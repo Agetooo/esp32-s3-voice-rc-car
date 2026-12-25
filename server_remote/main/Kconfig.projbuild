@@ -54,3 +54,26 @@ menu "Voice commands"
         range -1 48
         default -1
 endmenu
+
+menu "MQTT telemetry"
+    config RC_WIFI_SSID
+        string "Wi-Fi name (2.4 GHz, same channel as RC radio)"
+        default ""
+        help
+            Leave empty to turn telemetry off. The router must use the channel set in RC radio.
+    config RC_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+    config RC_MQTT_URI
+        string "Broker URI (mqtt://<computer IP>:1883)"
+        default ""
+    config RC_MQTT_USER
+        string "Broker user"
+        default "rccar"
+    config RC_MQTT_PASSWORD
+        string "Broker password"
+        default ""
+    config RC_MQTT_TOPIC
+        string "Topic prefix"
+        default "rccar"
+endmenu

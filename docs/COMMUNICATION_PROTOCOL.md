@@ -10,7 +10,7 @@ Unicast STA MAC cấu hình trên cả hai thiết bị, chung kênh 1–11 (m�
 | 4 | Nguồn, 0 manual, 1 voice, 2 system |
 | 5 | Speed 0–255 |
 | 6 | Steering dự trữ bằng 0, hướng hiện biểu diễn bằng command ID |
-| 7 | Flags status: bit 0 ACK, bit 1 obstacle, bit 2 emergency, bit 3 motor command active, bit 4 voice |
+| 7 | Flags status: bit 0 ACK, bit 1 obstacle, bit 2 emergency, bit 3 motor command active, bit 4 voice, bit 5 obstacle front, bit 6 obstacle rear |
 | 8–9 | Duration ms little-endian, manual tối đa 300 và voice tối đa 5000 |
 | 10–13 | Session uint32 little-endian do xe cấp |
 | 14–17 | Sequence uint32 little-endian; status trả sequence cuối nhận để ACK |

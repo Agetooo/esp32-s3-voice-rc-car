@@ -135,7 +135,8 @@ bool car_receive(car_safety_t *car, const rc_frame_t *f, uint64_t received, uint
 rc_frame_t car_status(const car_safety_t *car)
 {
     uint8_t flags = (car->have_sequence ? RC_ACK : 0) |
-        (car->blocked ? RC_BLOCKED : 0) | (car->estop ? RC_ESTOP : 0) |
+        (car->blocked ? RC_BLOCKED : 0) | (car->blocked_front ? RC_BLOCKED_FRONT : 0) |
+        (car->blocked_rear ? RC_BLOCKED_REAR : 0) | (car->estop ? RC_ESTOP : 0) |
         (car->direction != CMD_STOP ? RC_MOVING : 0) | (car->voice ? RC_VOICE : 0);
     return (rc_frame_t){.type = RC_STATUS, .source = SOURCE_SYSTEM,
                         .session = car->session, .sequence = car->last_sequence, .flags = flags};

@@ -162,5 +162,6 @@ ctest --test-dir tests/build --output-on-failure
 - [Kiến trúc hệ thống](docs/SYSTEM_ARCHITECTURE.md)
 - [Giao thức ESP-NOW & ACK](docs/COMMUNICATION_PROTOCOL.md)
 - [Thiết kế an toàn](docs/SAFETY_DESIGN.md)
+- [Gửi dữ liệu tay cầm lên MQTT](docs/MQTT_TELEMETRY.md)
 - [Giọng nói tiếng Anh (ESP-SR)](docs/ENGLISH_VOICE.md) · [Giọng nói tiếng Việt (KWS)](docs/VIETNAMESE_VOICE.md)
 - [Kiến trúc bộ nhớ & phân vùng](docs/MEMORY_ARCHITECTURE.md) · [Thiết kế FreeRTOS](docs/FREERTOS_DESIGN.md)

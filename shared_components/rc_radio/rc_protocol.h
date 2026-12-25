@@ -13,7 +13,10 @@ typedef enum {
 typedef enum { SOURCE_MANUAL, SOURCE_VOICE, SOURCE_SYSTEM } rc_source_t;
 typedef enum { RC_COMMAND = 1, RC_STATUS, RC_PING, RC_PONG, RC_COMMAND_ACK, RC_AUDIO_DONE } rc_type_t;
 enum { RC_WANT_ACK = 1 };
-enum { RC_ACK = 1, RC_BLOCKED = 2, RC_ESTOP = 4, RC_MOVING = 8, RC_VOICE = 16 };
+enum {
+    RC_ACK = 1, RC_BLOCKED = 2, RC_ESTOP = 4, RC_MOVING = 8, RC_VOICE = 16,
+    RC_BLOCKED_FRONT = 32, RC_BLOCKED_REAR = 64, RC_STATUS_FLAGS = 127
+};
 enum { RC_FRAME_SIZE = 18, RC_LINK_MS = 300, RC_VOICE_MS = 5000 };
 
 typedef struct {

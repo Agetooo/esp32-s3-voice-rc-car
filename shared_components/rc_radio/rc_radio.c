@@ -51,7 +51,9 @@ esp_err_t rc_radio_start(const char *peer_mac, unsigned channel, QueueHandle_t i
 
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    /* The remote may already have created the loop for its MQTT telemetry. */
+    esp_err_t loop = esp_event_loop_create_default();
+    ESP_ERROR_CHECK(loop == ESP_ERR_INVALID_STATE ? ESP_OK : loop);
     wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&config));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));

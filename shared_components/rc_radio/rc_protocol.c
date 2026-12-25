@@ -14,7 +14,7 @@ static bool valid(const rc_frame_t *f)
     }
     if (f->type == RC_STATUS || f->type == RC_COMMAND_ACK) {
         return f->source == SOURCE_SYSTEM && f->command == CMD_STOP &&
-            !f->speed && !f->duration_ms && !(f->flags & ~31u);
+            !f->speed && !f->duration_ms && !(f->flags & ~(unsigned)RC_STATUS_FLAGS);
     }
     if (f->type != RC_COMMAND || f->command > CMD_AUDIO_LISTENING ||
         f->source > SOURCE_SYSTEM || (f->flags &&
